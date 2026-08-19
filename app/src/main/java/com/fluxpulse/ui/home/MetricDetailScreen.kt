@@ -14,7 +14,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.fluxpulse.data.model.TelemetryData
-import com.fluxpulse.ui.components.MockLineGraph
 import java.util.Locale
 
 enum class TelemetryMetric {
@@ -26,8 +25,7 @@ enum class TelemetryMetric {
 fun MetricDetailScreen(
     metric: TelemetryMetric,
     data: TelemetryData,
-    onBack: () -> Unit,
-    history: List<Float>
+    onBack: () -> Unit
 ) {
     Scaffold(
         topBar = {
@@ -61,29 +59,7 @@ fun MetricDetailScreen(
             
             Spacer(modifier = Modifier.height(32.dp))
             
-            Text(
-                text = "${metric.name.lowercase().replaceFirstChar { it.uppercase() }} History",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Spacer(modifier = Modifier.height(16.dp))
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
-                MockLineGraph(
-                    data = history,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(160.dp)
-                        .padding(20.dp)
-                )
-            }
-            
-            Spacer(modifier = Modifier.height(32.dp))
-            
-            RecentReadingsSection()
+            AdditionalInformation(metric, data)
         }
     }
 }
@@ -92,10 +68,10 @@ fun MetricDetailScreen(
 private fun MetricHeader(metric: TelemetryMetric, data: TelemetryData) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
         val valueText = when (metric) {
-            TelemetryMetric.BATTERY -> "${data.batteryLevel}%"
-            TelemetryMetric.VOLTAGE -> String.format(Locale.getDefault(), "%.2f V", data.voltage)
-            TelemetryMetric.CURRENT -> "${data.current.toInt()} mA"
-            TelemetryMetric.TEMPERATURE -> String.format(Locale.getDefault(), "%.1f °C", data.temperature)
+            TelemetryMetric.BATTERY -> if (data.batteryLevel != -1) "${data.batteryLevel}%" else "--"
+            TelemetryMetric.VOLTAGE -> data.voltageVolts?.let { String.format(Locale.getDefault(), "%.2f V", it) } ?: "--"
+            TelemetryMetric.CURRENT -> data.currentMilliamps?.let { "${it.toInt()} mA" } ?: "--"
+            TelemetryMetric.TEMPERATURE -> data.temperatureCelsius?.let { String.format(Locale.getDefault(), "%.1f °C", it) } ?: "--"
         }
         
         Text(
@@ -107,46 +83,101 @@ private fun MetricHeader(metric: TelemetryMetric, data: TelemetryData) {
             color = MaterialTheme.colorScheme.onSurface
         )
         
-        if (metric == TelemetryMetric.BATTERY) {
-            Text(
-                text = data.state.uppercase(),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
-                letterSpacing = 2.sp
-            )
-        }
-        
-        if (metric == TelemetryMetric.CURRENT) {
-            Text(
-                text = String.format(Locale.getDefault(), "%.2f A", data.current / 1000f),
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+        when (metric) {
+            TelemetryMetric.BATTERY -> {
+                Text(
+                    text = data.stateLabel.uppercase(),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    letterSpacing = 2.sp
+                )
+            }
+            TelemetryMetric.CURRENT -> {
+                data.currentMilliamps?.let {
+                    Text(
+                        text = String.format(Locale.getDefault(), "%.2f A", it / 1000f),
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            TelemetryMetric.TEMPERATURE -> {
+                Text(
+                    text = "NORMAL",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    letterSpacing = 2.sp
+                )
+            }
+            else -> {}
         }
     }
 }
 
 @Composable
 private fun MetricStats(metric: TelemetryMetric, data: TelemetryData) {
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         when (metric) {
             TelemetryMetric.BATTERY -> {
-                StatRow("Current level", "${data.batteryLevel}%")
-                StatRow("Today's range", "74% → 81%")
-                StatRow("Charging time", "1h 24m")
+                StatRow("Current level", if (data.batteryLevel != -1) "${data.batteryLevel}%" else "--")
+                StatRow("Status", data.stateLabel)
+                StatRow("Health", data.health?.name ?: "--")
             }
             TelemetryMetric.VOLTAGE -> {
-                StatRow("Average", "4.18 V")
-                StatRow("Range", "3.92 V → 4.24 V")
+                StatRow("Voltage", data.voltageVolts?.let { String.format(Locale.getDefault(), "%.2f V", it) } ?: "--")
             }
             TelemetryMetric.CURRENT -> {
-                StatRow("Average", "1840 mA")
-                StatRow("Peak", "2410 mA")
+                StatRow("Current", data.currentMilliamps?.let { "${it.toInt()} mA" } ?: "--")
+                StatRow("Power", data.powerWatts?.let { String.format(Locale.getDefault(), "%.2f W", it) } ?: "--")
             }
             TelemetryMetric.TEMPERATURE -> {
-                StatRow("Average", "30.8 °C")
-                StatRow("Range", "29.6 °C → 32.1 °C")
-                StatRow("Status", "Normal")
+                StatRow("Temperature", data.temperatureCelsius?.let { String.format(Locale.getDefault(), "%.1f °C", it) } ?: "--")
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdditionalInformation(metric: TelemetryMetric, data: TelemetryData) {
+    val title = when (metric) {
+        TelemetryMetric.BATTERY -> "Battery Information"
+        TelemetryMetric.VOLTAGE -> "Voltage Information"
+        TelemetryMetric.CURRENT -> "Current Information"
+        TelemetryMetric.TEMPERATURE -> "Thermal Information"
+    }
+
+    Column {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Spacer(modifier = Modifier.height(16.dp))
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                when (metric) {
+                    TelemetryMetric.BATTERY -> {
+                        StatRow("Technology", data.technology ?: "--")
+                        StatRow("Charge Counter", data.chargeCounterUah?.let { "$it µAh" } ?: "--")
+                        StatRow("Cycle Count", data.cycleCount?.toString() ?: "--")
+                    }
+                    TelemetryMetric.VOLTAGE -> {
+                        StatRow("Min (Snapshot)", "--")
+                        StatRow("Max (Snapshot)", "--")
+                    }
+                    TelemetryMetric.CURRENT -> {
+                        StatRow("Direction", if ((data.currentMilliamps ?: 0f) >= 0) "Charging" else "Discharging")
+                        StatRow("Property", "CURRENT_NOW")
+                    }
+                    TelemetryMetric.TEMPERATURE -> {
+                        StatRow("Sensor", "Battery")
+                        StatRow("Health", data.health?.name ?: "--")
+                    }
+                }
             }
         }
     }
@@ -155,35 +186,10 @@ private fun MetricStats(metric: TelemetryMetric, data: TelemetryData) {
 @Composable
 private fun StatRow(label: String, value: String) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
+        modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(text = label, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(text = value, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
-    }
-}
-
-@Composable
-private fun RecentReadingsSection() {
-    Column {
-        Text(
-            text = "Recent Readings",
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        Spacer(modifier = Modifier.height(16.dp))
-        repeat(5) { i ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(text = "Reading ${i + 1}", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(text = "--", color = MaterialTheme.colorScheme.onSurface)
-            }
-        }
+        Text(text = label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+        Text(text = value, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium, style = MaterialTheme.typography.bodyMedium)
     }
 }

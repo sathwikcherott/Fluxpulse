@@ -14,7 +14,7 @@ import java.util.Locale
 
 @Composable
 fun PowerHeroCard(
-    power: Float,
+    power: Float?,
     state: String,
     modifier: Modifier = Modifier
 ) {
@@ -42,7 +42,7 @@ fun PowerHeroCard(
                 verticalAlignment = Alignment.Bottom
             ) {
                 Text(
-                    text = String.format(Locale.getDefault(), "%.2f", power),
+                    text = power?.let { String.format(Locale.getDefault(), "%.2f", it) } ?: "--",
                     style = MaterialTheme.typography.displayLarge.copy(
                         fontWeight = FontWeight.Bold,
                         fontSize = 64.sp
